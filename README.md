@@ -140,6 +140,10 @@ docker compose logs -f    # View logs
 docker compose restart    # Restart all
 ```
 
+## Contact
+
+**[Mahbub Ul Alam](https://www.linkedin.com/in/anondo/)** - SciLifeLab Data Centre (mahbub.ul.alam@scilifelab.se)
+
 ## License
 
 MIT
