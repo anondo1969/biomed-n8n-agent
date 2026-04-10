@@ -1,3 +1,51 @@
+# ============================================================================
+# BioMed n8n Agent - Git Ignore
+# ============================================================================
+# LOCATION: biomed-n8n-agent/.gitignore
+# ============================================================================
+
+# Environment & Secrets (NEVER COMMIT!)
+.env
+.env.local
+.env.*
+!.env.example
+
+# Docker volumes
+docker-data/
+*-data/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Temp
+tmp/
+temp/
+*.tmp
+*.bak
+
+# Template
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
