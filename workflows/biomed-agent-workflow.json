@@ -1,0 +1,131 @@
+{
+  "name": "BioMed Research Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "biomed-agent",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [260, 300],
+      "webhookId": "biomed-webhook"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.chatInput }}",
+        "hasOutputParser": false,
+        "options": {
+          "systemMessage": "You are BioMed Agent, a biomedical research assistant.\n\n## Tools Available:\n- pubmed_search: Search PubMed for papers\n- gene_lookup: Get gene/protein info from UniProt\n- drug_info: Get drug data from ChEMBL\n\n## Instructions:\n1. ALWAYS use tools to find information\n2. ALWAYS cite sources (PMID, UniProt ID, ChEMBL ID)\n3. Be accurate and scientific\n4. Acknowledge uncertainty\n\n## Response Format:\n- Brief summary (2-3 sentences)\n- Detailed findings with citations\n- Links to sources"
+        }
+      },
+      "id": "node-agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [520, 300]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 4096
+        }
+      },
+      "id": "node-openai",
+      "name": "OpenAI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.body.sessionId || 'default' }}",
+        "contextWindowLength": 10
+      },
+      "id": "node-memory",
+      "name": "Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.2,
+      "position": [560, 100]
+    },
+    {
+      "parameters": {
+        "name": "pubmed_search",
+        "description": "Search PubMed for biomedical papers. Input: search query (e.g., 'CRISPR therapy 2024'). Returns: titles, authors, abstracts, PMIDs."
+      },
+      "id": "node-pubmed",
+      "name": "PubMed Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.2,
+      "position": [400, 520]
+    },
+    {
+      "parameters": {
+        "name": "gene_lookup",
+        "description": "Get gene/protein info from UniProt. Input: gene symbol (e.g., 'BRCA1', 'TP53'). Returns: function, diseases, pathways."
+      },
+      "id": "node-gene",
+      "name": "Gene Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.2,
+      "position": [560, 520]
+    },
+    {
+      "parameters": {
+        "name": "drug_info",
+        "description": "Get drug info from ChEMBL. Input: drug name (e.g., 'aspirin', 'metformin'). Returns: properties, mechanism, status."
+      },
+      "id": "node-drug",
+      "name": "Drug Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolWorkflow",
+      "typeVersion": 1.2,
+      "position": [720, 520]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ output: $json.output, sessionId: $('Webhook').item.json.body.sessionId || 'default', timestamp: new Date().toISOString() }) }}",
+        "options": {}
+      },
+      "id": "node-respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [780, 300]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [[{"node": "AI Agent", "type": "main", "index": 0}]]
+    },
+    "AI Agent": {
+      "main": [[{"node": "Respond", "type": "main", "index": 0}]]
+    },
+    "OpenAI Model": {
+      "ai_languageModel": [[{"node": "AI Agent", "type": "ai_languageModel", "index": 0}]]
+    },
+    "Memory": {
+      "ai_memory": [[{"node": "AI Agent", "type": "ai_memory", "index": 0}]]
+    },
+    "PubMed Tool": {
+      "ai_tool": [[{"node": "AI Agent", "type": "ai_tool", "index": 0}]]
+    },
+    "Gene Tool": {
+      "ai_tool": [[{"node": "AI Agent", "type": "ai_tool", "index": 0}]]
+    },
+    "Drug Tool": {
+      "ai_tool": [[{"node": "AI Agent", "type": "ai_tool", "index": 0}]]
+    }
+  },
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "biomed-main"}
+}

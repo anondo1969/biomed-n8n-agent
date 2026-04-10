@@ -1,0 +1,50 @@
+{
+  "name": "Gene Info Subworkflow",
+  "nodes": [
+    {
+      "parameters": {"inputSource": "passthrough"},
+      "id": "trigger",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://rest.uniprot.org/uniprotkb/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "query", "value": "={{ $json.query }} AND (reviewed:true)"},
+            {"name": "format", "value": "json"},
+            {"name": "size", "value": "5"},
+            {"name": "fields", "value": "accession,id,protein_name,gene_names,organism_name,length,cc_function,cc_disease,cc_pathway,cc_subcellular_location"}
+          ]
+        },
+        "options": {"timeout": 30000}
+      },
+      "id": "search",
+      "name": "Search UniProt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst query = $('Trigger').first().json.query;\nconst results = data.results || [];\n\nif (results.length === 0) {\n  return [{json: {formatted: `No gene/protein found for: ${query}. Try using official gene symbols like BRCA1, TP53, EGFR.`, proteins: [], total: 0}}];\n}\n\nconst proteins = results.map(p => {\n  const name = p.proteinDescription?.recommendedName?.fullName?.value || 'Unknown';\n  const genes = p.genes?.map(g => g.geneName?.value).filter(Boolean).join(', ') || 'N/A';\n  const organism = p.organism?.scientificName || 'Unknown';\n  const length = p.sequence?.length || 'N/A';\n  \n  const funcComments = p.comments?.filter(c => c.commentType === 'FUNCTION') || [];\n  const func = funcComments.map(c => c.texts?.map(t => t.value).join(' ')).join(' ') || 'No function data';\n  \n  const diseases = (p.comments?.filter(c => c.commentType === 'DISEASE') || [])\n    .map(c => c.disease?.diseaseId).filter(Boolean).slice(0, 5);\n  \n  const pathways = (p.comments?.filter(c => c.commentType === 'PATHWAY') || [])\n    .flatMap(c => c.texts?.map(t => t.value) || []).slice(0, 3);\n  \n  const locations = (p.comments?.filter(c => c.commentType === 'SUBCELLULAR LOCATION') || [])\n    .flatMap(c => c.subcellularLocations?.map(l => l.location?.value) || []).slice(0, 3);\n  \n  return {\n    accession: p.primaryAccession,\n    name, genes, organism, length,\n    function: func.length > 500 ? func.substring(0, 500) + '...' : func,\n    diseases, pathways, locations,\n    url: `https://www.uniprot.org/uniprotkb/${p.primaryAccession}`\n  };\n});\n\nlet formatted = `## Gene/Protein Info for \"${query}\"\\n\\nFound ${proteins.length} entries:\\n\\n`;\nproteins.forEach((p, i) => {\n  formatted += `### ${i+1}. ${p.name}\\n`;\n  formatted += `- UniProt: ${p.accession}\\n- Gene: ${p.genes}\\n- Organism: ${p.organism}\\n- Length: ${p.length} aa\\n- Link: ${p.url}\\n\\n`;\n  formatted += `**Function:** ${p.function}\\n\\n`;\n  if (p.diseases.length) formatted += `**Diseases:** ${p.diseases.join(', ')}\\n\\n`;\n  if (p.pathways.length) formatted += `**Pathways:** ${p.pathways.join('; ')}\\n\\n`;\n  if (p.locations.length) formatted += `**Location:** ${p.locations.join(', ')}\\n\\n`;\n});\n\nreturn [{json: {formatted, proteins, total: proteins.length, query}}];"
+      },
+      "id": "parse",
+      "name": "Parse Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Trigger": {"main": [[{"node": "Search UniProt", "type": "main", "index": 0}]]},
+    "Search UniProt": {"main": [[{"node": "Parse Results", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "gene-subworkflow"}
+}

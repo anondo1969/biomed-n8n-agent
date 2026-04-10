@@ -1,0 +1,41 @@
+{
+  "name": "Drug Lookup Subworkflow",
+  "nodes": [
+    {
+      "parameters": {"inputSource": "passthrough"},
+      "id": "trigger",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://www.ebi.ac.uk/chembl/api/data/molecule/search?q={{ encodeURIComponent($json.query) }}&format=json&limit=5",
+        "options": {"timeout": 30000}
+      },
+      "id": "search",
+      "name": "Search ChEMBL",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\nconst query = $('Trigger').first().json.query;\nconst molecules = data.molecules || [];\n\nif (molecules.length === 0) {\n  return [{json: {formatted: `No drug found for: ${query}. Try generic names like aspirin, metformin, ibuprofen.`, drugs: [], total: 0}}];\n}\n\nconst drugs = molecules.map(m => {\n  const props = m.molecule_properties || {};\n  const mw = parseFloat(props.full_mwt) || 0;\n  const hba = parseInt(props.hba) || 0;\n  const hbd = parseInt(props.hbd) || 0;\n  const alogp = parseFloat(props.alogp) || 0;\n  \n  let status = 'Research';\n  if (m.max_phase === 4) status = 'Approved';\n  else if (m.max_phase === 3) status = 'Phase 3';\n  else if (m.max_phase === 2) status = 'Phase 2';\n  else if (m.max_phase === 1) status = 'Phase 1';\n  \n  let violations = 0;\n  if (mw > 500) violations++;\n  if (hba > 10) violations++;\n  if (hbd > 5) violations++;\n  if (alogp > 5) violations++;\n  const drugLike = violations <= 1 ? 'Good' : violations === 2 ? 'Moderate' : 'Poor';\n  \n  return {\n    chemblId: m.molecule_chembl_id,\n    name: m.pref_name || m.molecule_chembl_id,\n    type: m.molecule_type || 'Unknown',\n    status,\n    formula: props.full_molformula || 'N/A',\n    weight: mw ? `${mw.toFixed(2)} g/mol` : 'N/A',\n    logP: alogp ? alogp.toFixed(2) : 'N/A',\n    hba, hbd,\n    drugLikeness: drugLike,\n    violations,\n    indication: m.indication_class || 'N/A',\n    blackBox: m.black_box_warning ? 'Yes' : 'No',\n    url: `https://www.ebi.ac.uk/chembl/compound_report_card/${m.molecule_chembl_id}/`\n  };\n});\n\nlet formatted = `## Drug Info for \"${query}\"\\n\\nFound ${drugs.length} compounds:\\n\\n`;\ndrugs.forEach((d, i) => {\n  formatted += `### ${i+1}. ${d.name}\\n`;\n  formatted += `- ChEMBL: ${d.chemblId}\\n- Type: ${d.type}\\n- Status: ${d.status}\\n- Link: ${d.url}\\n\\n`;\n  formatted += `**Properties:**\\n- Formula: ${d.formula}\\n- Weight: ${d.weight}\\n- LogP: ${d.logP}\\n- H-bond Acceptors: ${d.hba}\\n- H-bond Donors: ${d.hbd}\\n\\n`;\n  formatted += `**Drug-likeness:** ${d.drugLikeness} (${d.violations} Lipinski violations)\\n`;\n  if (d.indication !== 'N/A') formatted += `**Indication:** ${d.indication}\\n`;\n  if (d.blackBox === 'Yes') formatted += `**⚠️ Black Box Warning**\\n`;\n  formatted += '\\n';\n});\n\nreturn [{json: {formatted, drugs, total: drugs.length, query}}];"
+      },
+      "id": "parse",
+      "name": "Parse Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [650, 300]
+    }
+  ],
+  "connections": {
+    "Trigger": {"main": [[{"node": "Search ChEMBL", "type": "main", "index": 0}]]},
+    "Search ChEMBL": {"main": [[{"node": "Parse Results", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "drug-subworkflow"}
+}

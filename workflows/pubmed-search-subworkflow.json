@@ -1,0 +1,73 @@
+{
+  "name": "PubMed Search Subworkflow",
+  "nodes": [
+    {
+      "parameters": {"inputSource": "passthrough"},
+      "id": "trigger",
+      "name": "Trigger",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esearch.fcgi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "db", "value": "pubmed"},
+            {"name": "term", "value": "={{ $json.query }}"},
+            {"name": "retmax", "value": "10"},
+            {"name": "retmode", "value": "json"},
+            {"name": "sort", "value": "relevance"}
+          ]
+        },
+        "options": {"timeout": 30000}
+      },
+      "id": "search",
+      "name": "Search PubMed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {"name": "db", "value": "pubmed"},
+            {"name": "id", "value": "={{ $json.esearchresult?.idlist?.join(',') || '' }}"},
+            {"name": "retmode", "value": "xml"},
+            {"name": "rettype", "value": "abstract"}
+          ]
+        },
+        "options": {"timeout": 30000}
+      },
+      "id": "fetch",
+      "name": "Fetch Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [650, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const xml = $input.first().json.data || '';\nconst query = $('Trigger').first().json.query;\n\nif (!xml) {\n  return [{json: {formatted: `No results found for: ${query}`, papers: [], total: 0}}];\n}\n\nconst papers = [];\nconst articles = xml.match(/<PubmedArticle>[\\s\\S]*?<\\/PubmedArticle>/g) || [];\n\nfor (const article of articles.slice(0, 10)) {\n  const pmid = article.match(/<PMID[^>]*>(\\d+)<\\/PMID>/)?.[1] || '';\n  const title = (article.match(/<ArticleTitle>([\\s\\S]*?)<\\/ArticleTitle>/)?.[1] || 'No title').replace(/<[^>]+>/g, '');\n  const year = article.match(/<Year>(\\d+)<\\/Year>/)?.[1] || '';\n  const journal = (article.match(/<Title>([\\s\\S]*?)<\\/Title>/)?.[1] || '').replace(/<[^>]+>/g, '');\n  const abstractParts = article.match(/<AbstractText[^>]*>([\\s\\S]*?)<\\/AbstractText>/g) || [];\n  let abstract = abstractParts.map(a => a.replace(/<[^>]+>/g, '')).join(' ').trim();\n  if (abstract.length > 400) abstract = abstract.substring(0, 400) + '...';\n  \n  const authors = (article.match(/<LastName>([^<]+)<\\/LastName>/g) || [])\n    .slice(0, 3).map(a => a.replace(/<[^>]+>/g, '')).join(', ');\n  \n  papers.push({pmid, title, authors: authors || 'N/A', journal, year, abstract: abstract || 'No abstract', url: `https://pubmed.ncbi.nlm.nih.gov/${pmid}/`});\n}\n\nlet formatted = `## PubMed Results for \"${query}\"\\n\\nFound ${papers.length} papers:\\n\\n`;\npapers.forEach((p, i) => {\n  formatted += `### ${i+1}. ${p.title}\\n- Authors: ${p.authors}\\n- Journal: ${p.journal} (${p.year})\\n- PMID: ${p.pmid}\\n- Link: ${p.url}\\n- Abstract: ${p.abstract}\\n\\n`;\n});\n\nreturn [{json: {formatted, papers, total: papers.length, query}}];"
+      },
+      "id": "parse",
+      "name": "Parse Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [850, 300]
+    }
+  ],
+  "connections": {
+    "Trigger": {"main": [[{"node": "Search PubMed", "type": "main", "index": 0}]]},
+    "Search PubMed": {"main": [[{"node": "Fetch Details", "type": "main", "index": 0}]]},
+    "Fetch Details": {"main": [[{"node": "Parse Results", "type": "main", "index": 0}]]}
+  },
+  "settings": {"executionOrder": "v1"},
+  "meta": {"instanceId": "pubmed-subworkflow"}
+}
